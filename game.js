@@ -498,7 +498,7 @@ function endGame() {
 
   overlay.classList.remove("hidden");
 
-  titleEl.textContent = "Game over";
+ 
 
   document.querySelector(".ragebait-message")?.remove();
 
