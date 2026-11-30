@@ -40,7 +40,7 @@ function drop(){if(!running||!moving)return;const prev=stack[stack.length-1];con
  moving.x=left;moving.w=overlap;moving.el.style.left=left+'px';moving.el.style.width=overlap+'px';moving.el.style.opacity='1';
  stack.push(moving);score++;scoreEl.textContent=score;scoreFoot.textContent=score;
  if(score>localBest){localBest=score;localStorage.setItem('stackBest',score);bestEl.textContent=localBest}
- const newY=score*blockH;moving=makeBlock(overlap,-overlap,newY);moving.y=newY;moving.el.style.bottom=newY+'px';speed=Math.min(3.8,speed+0.035);tick();
+ const newY=score*blockH;moving=makeBlock(overlap,-overlap,newY);moving.y=newY;moving.el.style.bottom=newY+'px';speed=Math.min(4.2,2.0+Math.pow(score/50,2)*2.2);tick();
 }
 function endGame(){running=false;cancelAnimationFrame(raf);overlay.classList.remove('hidden');titleEl.textContent='Game over';textEl.textContent=`You stacked ${score} blocks. Enter a name to submit your score.`;startBtn.textContent='Play again';showNameEntry()}
 function showNameEntry(){let box=document.querySelector('.namebox');if(box)box.remove();box=document.createElement('div');box.className='namebox';box.innerHTML='<input maxlength="18" id="playerName" placeholder="Your name"><button id="submitScore">Submit</button>';overlay.querySelector('.overlaybox').append(box);box.querySelector('button').onclick=submitScore}
