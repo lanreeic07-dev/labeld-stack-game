@@ -123,7 +123,7 @@ function drop() {
   moving.el.style.bottom = newY + 'px';
 
   // Gradual speed increase, reaching 1.35 at block 50.
-  speed = 0.8 + (Math.min(score, 50) / 50) * 0.55;
+  speed = 1.4 + (Math.min(score, 50) / 50) * 1.6;
 
   // Do NOT call tick() here.
   // The existing animation loop continues automatically.
