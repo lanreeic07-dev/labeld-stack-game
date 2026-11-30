@@ -46,6 +46,23 @@ let animationFrame = null;
 let lastFrame = 0;
 let localBest = 0;
 
+// PLAYER ID AND SAVED NAME
+let playerId = "";
+let savedPlayerName = "";
+
+try {
+  playerId = localStorage.getItem("stackPlayerId") || "";
+
+  if (!playerId) {
+    playerId = crypto.randomUUID();
+    localStorage.setItem("stackPlayerId", playerId);
+  }
+
+  savedPlayerName = localStorage.getItem("stackPlayerName") || "";
+} catch (error) {
+  console.warn("Player identity storage unavailable.");
+}
+
 // RANDOM GAME OVER MESSAGES
 const ragebaitMessages = [
   "Are you playing with your elbows?",
@@ -375,7 +392,6 @@ function drop() {
   if (!running || !moving) return;
 
   const previous = stack[stack.length - 1];
-
   const currentY = moving.y;
 
   const isSync =
@@ -499,11 +515,17 @@ function endGame() {
   textEl.parentNode.insertBefore(messageEl, textEl);
 
   textEl.textContent =
-    `You stacked ${blocksStacked} blocks and scored ${score} points. Enter a name to submit your score.`;
+    `You stacked ${blocksStacked} blocks and scored ${score} points.`;
 
   startBtn.textContent = "Play again";
 
-  showNameEntry();
+  if (savedPlayerName) {
+    textEl.textContent += " Score updating...";
+    submitScore(savedPlayerName, true);
+  } else {
+    textEl.textContent += " Enter a name to save your leaderboard score.";
+    showNameEntry();
+  }
 }
 
 function showNameEntry() {
@@ -520,17 +542,17 @@ function showNameEntry() {
   const button = document.createElement("button");
   button.id = "submitScore";
   button.textContent = "Submit";
-  button.addEventListener("click", submitScore);
+  button.addEventListener("click", () => {
+    submitScore(input.value, false);
+  });
 
   box.append(input, button);
 
   overlay.querySelector(".overlaybox").appendChild(box);
 }
 
-async function submitScore() {
-  const name = (
-    document.getElementById("playerName")?.value || "Player"
-  ).trim().slice(0, 18) || "Player";
+async function submitScore(inputName, automatic = false) {
+  const name = (inputName || "Player").trim().slice(0, 18) || "Player";
 
   if (!supabaseClient) {
     textEl.textContent =
@@ -540,13 +562,16 @@ async function submitScore() {
 
   const button = document.getElementById("submitScore");
 
-  button.disabled = true;
-  button.textContent = "Submitting...";
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Submitting...";
+  }
 
   try {
     const { error } = await supabaseClient.rpc(
       "submit_stack_score",
       {
+        p_player_id: playerId,
         p_name: name,
         p_score: score
       }
@@ -554,7 +579,21 @@ async function submitScore() {
 
     if (error) throw error;
 
-    textEl.textContent = "Score submitted!";
+    // SAVE NAME FOR FUTURE ROUNDS
+    savedPlayerName = name;
+
+    try {
+      localStorage.setItem("stackPlayerName", name);
+    } catch (error) {
+      console.warn("Could not save player name.");
+    }
+
+    document.querySelector(".namebox")?.remove();
+
+    textEl.textContent = automatic
+      ? `You stacked ${blocksStacked} blocks and scored ${score} points. Score updated!`
+      : "Score submitted successfully! Your name is saved for future rounds.";
+
     await loadLeaderboard();
 
   } catch (error) {
@@ -563,9 +602,17 @@ async function submitScore() {
     textEl.textContent =
       "Score could not be submitted. Please try again.";
 
+    if (!document.querySelector(".namebox")) {
+      showNameEntry();
+    }
+
   } finally {
-    button.disabled = false;
-    button.textContent = "Submit";
+    const retryButton = document.getElementById("submitScore");
+
+    if (retryButton) {
+      retryButton.disabled = false;
+      retryButton.textContent = "Submit";
+    }
   }
 }
 
