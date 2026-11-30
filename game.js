@@ -31,10 +31,7 @@ function reset(){
  // First moving block.
  moving=makeBlock(baseW,-baseW,blockH);
 }
- const baseW=Math.min(180,width()*0.62), baseX=(width()-baseW)/2;
- stack.push(makeBlock(baseW,baseX,0));stack.push(makeBlock(baseW,0,blockH));
- moving=stack.pop();moving.y=blockH; moving.x=-moving.w/2; moving.el.style.bottom=moving.y+'px';moving.el.style.left=moving.x+'px';moving.el.style.opacity='0.85';
-}
+
 function start(){reset();running=true;overlay.classList.add('hidden');tick()}
 function tick(){if(!running||!moving)return; moving.x+=speed;if(moving.x>width())moving.x=-moving.w; moving.el.style.left=moving.x+'px';raf=requestAnimationFrame(tick)}
 function drop(){if(!running||!moving)return;const prev=stack[stack.length-1];const left=Math.max(moving.x,prev.x),right=Math.min(moving.x+moving.w,prev.x+prev.w),overlap=right-left;
