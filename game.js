@@ -12,7 +12,7 @@ try {
     );
   }
 } catch (error) {
-  console.error("Supabase error:", error);
+  console.error("Supabase initialization failed:", error);
 }
 
 const arena = document.getElementById("arena");
@@ -43,7 +43,6 @@ let nextEntrySide = "left";
 
 let animationFrame = null;
 let lastFrame = 0;
-
 let localBest = 0;
 
 try {
@@ -54,25 +53,39 @@ try {
 
 bestEl.textContent = localBest;
 
-// Add the glow effect without editing style.css.
+// Block glow and floating score animations.
 const effectStyles = document.createElement("style");
 
 effectStyles.textContent = `
-.block.sync-glow {
-  animation: stackGlow .55s ease-out;
-  z-index: 5;
-}
+  .block.sync-glow {
+    animation: stackGlow .55s ease-out;
+    z-index: 5;
+  }
 
-@keyframes stackGlow {
-  0% {
-    background: #ffffff;
-    box-shadow: 0 0 24px 9px rgba(255,255,255,.95);
+  @keyframes stackGlow {
+    0% {
+      background: #ffffff;
+      box-shadow: 0 0 24px 9px rgba(255,255,255,.95);
+    }
+    100% {
+      background: #111111;
+      box-shadow: 0 0 0 0 rgba(255,255,255,0);
+    }
   }
-  100% {
-    background: #111111;
-    box-shadow: 0 0 0 0 rgba(255,255,255,0);
+
+  @keyframes pointsFloat {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 15px) scale(.8);
+    }
+    20% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -45px) scale(1.15);
+    }
   }
-}
 `;
 
 document.head.appendChild(effectStyles);
@@ -142,7 +155,6 @@ function reset() {
   speed = 2.6;
   direction = 1;
   nextEntrySide = "left";
-
   running = false;
 
   scoreEl.textContent = "0";
@@ -178,6 +190,7 @@ function tick(timestamp) {
   if (!lastFrame) lastFrame = timestamp;
 
   const delta = Math.min(timestamp - lastFrame, 40);
+
   lastFrame = timestamp;
 
   moving.x += speed * (delta / 16.67) * direction;
@@ -214,10 +227,34 @@ function animateOffcut(x, w, y, side) {
 function flashBlock(block) {
   block.el.classList.remove("sync-glow");
 
-  // Restart the glow animation.
   void block.el.offsetWidth;
 
   block.el.classList.add("sync-glow");
+}
+
+function animatePoints(points) {
+  const popup = document.createElement("div");
+
+  popup.textContent = `+${points}`;
+
+  popup.style.cssText = `
+    position: absolute;
+    top: 105px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+    font-size: 27px;
+    font-weight: bold;
+    color: #111;
+    pointer-events: none;
+    animation: pointsFloat .8s ease-out forwards;
+  `;
+
+  arena.appendChild(popup);
+
+  popup.addEventListener("animationend", () => {
+    popup.remove();
+  });
 }
 
 function drop() {
@@ -229,15 +266,17 @@ function drop() {
   const oldWidth = moving.w;
   const currentY = moving.y;
 
-  // Small alignment assistance.
-  const difference = Math.abs(oldX - previous.x);
-  const isSync = difference <= SNAP_TOLERANCE;
+  // Check whether the block is almost perfectly aligned.
+  const isSync =
+    Math.abs(oldX - previous.x) <= SNAP_TOLERANCE;
 
+  // Give a small alignment correction for near-perfect drops.
   if (isSync) {
     moving.x = previous.x;
   }
 
   const left = Math.max(moving.x, previous.x);
+
   const right = Math.min(
     moving.x + moving.w,
     previous.x + previous.w
@@ -250,6 +289,7 @@ function drop() {
     return;
   }
 
+  // Animate the pieces that are cut off.
   if (!isSync) {
     if (moving.x < previous.x) {
       animateOffcut(
@@ -277,16 +317,17 @@ function drop() {
   moving.el.style.width = `${overlap}px`;
 
   stack.push(moving);
+
   flashBlock(moving);
 
   blocksStacked++;
 
-  // Consecutive sync stacks double the bonus.
+  // Scoring: first sync = 2, second = 3, third = 4, etc.
   let earnedPoints;
 
   if (isSync) {
     syncCombo++;
-    earnedPoints = Math.pow(2, syncCombo);
+    earnedPoints = syncCombo + 1;
   } else {
     syncCombo = 0;
     earnedPoints = 1;
@@ -296,6 +337,8 @@ function drop() {
 
   scoreEl.textContent = score;
   scoreFoot.textContent = score;
+
+  animatePoints(earnedPoints);
 
   if (score > localBest) {
     localBest = score;
@@ -310,12 +353,13 @@ function drop() {
 
   const nextY = (blocksStacked + 1) * BLOCK_HEIGHT;
 
-  // Alternate the next block's entry side.
+  // Alternate entry sides.
   nextEntrySide =
     nextEntrySide === "left" ? "right" : "left";
 
   createMovingBlock(overlap, nextY);
 
+  // Gradually increase speed.
   speed = 2.6 + (Math.min(blocksStacked, 50) / 50) * 1.8;
 
   updateWorldHeight(nextY);
@@ -392,10 +436,11 @@ async function submitScore() {
     if (error) throw error;
 
     textEl.textContent = "Score submitted!";
+
     await loadLeaderboard();
 
   } catch (error) {
-    console.error(error);
+    console.error("Score submission failed:", error);
 
     textEl.textContent =
       "Score could not be submitted. Please try again.";
@@ -446,7 +491,7 @@ async function loadLeaderboard() {
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("Leaderboard failed:", error);
 
     list.innerHTML =
       '<li class="empty">Could not load rankings.</li>';
@@ -512,7 +557,7 @@ function initializeGame() {
   reset();
   loadLeaderboard();
 
-  console.log("Stack game initialized.");
+  console.log("Stack game initialized successfully.");
 }
 
 initializeGame();
