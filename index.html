@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Stack — Labeld</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <header><div class="brand">LABELD</div><div class="tag">STACK</div></header>
+  <section class="card">
+    <div class="top"><h1>Stack</h1><button id="close" aria-label="Close">×</button></div>
+    <div class="arena" id="arena">
+      <div class="score" id="score">0</div>
+      <div class="tower" id="tower"></div>
+      <div class="floor"></div>
+      <div class="overlay" id="overlay">
+        <div class="overlaybox"><h2 id="overlayTitle">Stack the blocks</h2><p id="overlayText">Tap or press Space to drop a block.</p><button id="start">Start game</button></div>
+      </div>
+    </div>
+    <div class="footer"><span id="hint">TAP TO DROP</span><span>SCORE <b id="scoreFoot">0</b> · BEST <b id="best">0</b></span></div>
+  </section>
+  <section class="leader">
+    <div class="leaderhead"><h2>Global leaderboard</h2><button id="refresh">Refresh</button></div>
+    <ol id="ranking"><li class="empty">Connect the leaderboard to load rankings.</li></ol>
+  </section>
+  <p class="note">Demo build. Scores are not globally saved until Supabase is connected.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="game.js"></script>
+</body></html>
