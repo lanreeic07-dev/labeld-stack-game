@@ -27,6 +27,7 @@ const textEl = document.getElementById("overlayText");
 
 const BLOCK_HEIGHT = 22;
 const SNAP_TOLERANCE = 8;
+const MAX_SYNC_POINTS = 10;
 
 let towerContent;
 let stack = [];
@@ -190,7 +191,6 @@ function tick(timestamp) {
   if (!lastFrame) lastFrame = timestamp;
 
   const delta = Math.min(timestamp - lastFrame, 40);
-
   lastFrame = timestamp;
 
   moving.x += speed * (delta / 16.67) * direction;
@@ -262,15 +262,13 @@ function drop() {
 
   const previous = stack[stack.length - 1];
 
-  const oldX = moving.x;
-  const oldWidth = moving.w;
   const currentY = moving.y;
 
-  // Check whether the block is almost perfectly aligned.
+  // Check for near-perfect alignment.
   const isSync =
-    Math.abs(oldX - previous.x) <= SNAP_TOLERANCE;
+    Math.abs(moving.x - previous.x) <= SNAP_TOLERANCE;
 
-  // Give a small alignment correction for near-perfect drops.
+  // Slightly assist near-perfect alignment.
   if (isSync) {
     moving.x = previous.x;
   }
@@ -289,7 +287,7 @@ function drop() {
     return;
   }
 
-  // Animate the pieces that are cut off.
+  // Animate pieces that are cut off.
   if (!isSync) {
     if (moving.x < previous.x) {
       animateOffcut(
@@ -317,17 +315,16 @@ function drop() {
   moving.el.style.width = `${overlap}px`;
 
   stack.push(moving);
-
   flashBlock(moving);
 
   blocksStacked++;
 
-  // Scoring: first sync = 2, second = 3, third = 4, etc.
+  // Consecutive sync bonuses, capped at 10 points.
   let earnedPoints;
 
   if (isSync) {
     syncCombo++;
-    earnedPoints = syncCombo + 1;
+    earnedPoints = Math.min(syncCombo + 1, MAX_SYNC_POINTS);
   } else {
     syncCombo = 0;
     earnedPoints = 1;
@@ -353,7 +350,7 @@ function drop() {
 
   const nextY = (blocksStacked + 1) * BLOCK_HEIGHT;
 
-  // Alternate entry sides.
+  // Alternate the next block's entry side.
   nextEntrySide =
     nextEntrySide === "left" ? "right" : "left";
 
@@ -436,7 +433,6 @@ async function submitScore() {
     if (error) throw error;
 
     textEl.textContent = "Score submitted!";
-
     await loadLeaderboard();
 
   } catch (error) {
