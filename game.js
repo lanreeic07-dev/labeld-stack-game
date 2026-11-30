@@ -1,5 +1,4 @@
 
-// Configure Supabase below. Leave blank for a local-only playable demo.
 const SUPABASE_URL = "https://avisojlrrkbedskrdggs.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_eVy3vj9Xty_e0ODUZMzfBQ_O7s2FYzU";
 
@@ -17,13 +16,15 @@ const startBtn = document.getElementById('start');
 const titleEl = document.getElementById('overlayTitle');
 const textEl = document.getElementById('overlayText');
 
+let towerContent;
 let stack = [];
 let moving = null;
 let score = 0;
 let running = false;
-let speed = 0.8;
+let speed = 2.6;
+let direction = 1;
 let raf = null;
-let blockH = 22;
+const blockH = 22;
 let localBest = Number(localStorage.getItem('stackBest') || 0);
 
 bestEl.textContent = localBest;
@@ -32,22 +33,39 @@ function width() {
   return tower.clientWidth;
 }
 
-function makeBlock(w, x, y) {
-  const e = document.createElement('div');
-  e.className = 'block';
-  e.style.width = w + 'px';
-  e.style.left = x + 'px';
-  e.style.bottom = y + 'px';
-  tower.append(e);
-  return { el: e, w, x, y };
+function makeBlock(w, x, y, extraClass = '') {
+  const el = document.createElement('div');
+  el.className = 'block' + (extraClass ? ' ' + extraClass : '');
+  el.style.width = w + 'px';
+  el.style.left = x + 'px';
+  el.style.bottom = y + 'px';
+  towerContent.appendChild(el);
+
+  return { el, w, x, y };
+}
+
+function updateCamera() {
+  if (!moving || !towerContent) return;
+
+  const viewportHeight = tower.clientHeight;
+  const targetHeight = viewportHeight * 0.55;
+  const cameraOffset = Math.max(0, moving.y - targetHeight);
+
+  towerContent.style.transform = `translateY(${-cameraOffset}px)`;
 }
 
 function reset() {
   cancelAnimationFrame(raf);
+
   tower.innerHTML = '';
+  towerContent = document.createElement('div');
+  towerContent.className = 'tower-content';
+  tower.appendChild(towerContent);
+
   stack = [];
   score = 0;
-  speed = 0.8;
+  speed = 2.6;
+  direction = 1;
   running = false;
   moving = null;
 
@@ -57,11 +75,14 @@ function reset() {
   const baseW = Math.min(180, width() * 0.62);
   const baseX = (width() - baseW) / 2;
 
-  // Invisible foundation.
-  stack.push({ w: baseW, x: baseX, y: 0, el: null });
+  // Visible base block sitting on the floor.
+  const base = makeBlock(baseW, baseX, 0);
+  stack.push(base);
 
-  // First moving block.
+  // First moving block sits directly above the base.
   moving = makeBlock(baseW, -baseW, blockH);
+
+  updateCamera();
 }
 
 function start() {
@@ -74,10 +95,18 @@ function start() {
 function tick() {
   if (!running || !moving) return;
 
-  moving.x += speed;
+  moving.x += speed * direction;
 
-  if (moving.x > width()) {
-    moving.x = -moving.w;
+  // Reverse at the right edge.
+  if (moving.x + moving.w >= width()) {
+    moving.x = width() - moving.w;
+    direction = -1;
+  }
+
+  // Reverse at the left edge after entering the screen.
+  if (moving.x <= 0 && direction === -1) {
+    moving.x = 0;
+    direction = 1;
   }
 
   moving.el.style.left = moving.x + 'px';
@@ -85,12 +114,24 @@ function tick() {
   raf = requestAnimationFrame(tick);
 }
 
+function animateOffcut(x, w, y, side) {
+  if (w <= 0) return;
+
+  const piece = makeBlock(w, x, y, 'offcut');
+  piece.el.classList.add(side === 'left' ? 'offcut-left' : 'offcut-right');
+}
+
 function drop() {
   if (!running || !moving) return;
 
-  const prev = stack[stack.length - 1];
-  const left = Math.max(moving.x, prev.x);
-  const right = Math.min(moving.x + moving.w, prev.x + prev.w);
+  const previous = stack[stack.length - 1];
+
+  const left = Math.max(moving.x, previous.x);
+  const right = Math.min(
+    moving.x + moving.w,
+    previous.x + previous.w
+  );
+
   const overlap = right - left;
 
   if (overlap <= 0) {
@@ -98,11 +139,36 @@ function drop() {
     return;
   }
 
+  const oldX = moving.x;
+  const oldWidth = moving.w;
+  const newY = moving.y;
+
+  // Animate the part extending beyond the left edge.
+  if (oldX < previous.x) {
+    animateOffcut(
+      oldX,
+      previous.x - oldX,
+      newY,
+      'left'
+    );
+  }
+
+  // Animate the part extending beyond the right edge.
+  if (oldX + oldWidth > previous.x + previous.w) {
+    animateOffcut(
+      previous.x + previous.w,
+      oldX + oldWidth - (previous.x + previous.w),
+      newY,
+      'right'
+    );
+  }
+
+  // Keep only the overlapping section.
   moving.x = left;
   moving.w = overlap;
+
   moving.el.style.left = left + 'px';
   moving.el.style.width = overlap + 'px';
-  moving.el.style.opacity = '1';
 
   stack.push(moving);
 
@@ -116,17 +182,17 @@ function drop() {
     bestEl.textContent = localBest;
   }
 
-  const newY = score * blockH;
+  // Create the next block one level above the block just placed.
+  const newY = (score + 1) * blockH;
 
   moving = makeBlock(overlap, -overlap, newY);
-  moving.y = newY;
-  moving.el.style.bottom = newY + 'px';
 
-  // Gradual speed increase, reaching 1.35 at block 50.
-  speed = 1.4 + (Math.min(score, 50) / 50) * 1.6;
+  direction = 1;
 
-  // Do NOT call tick() here.
-  // The existing animation loop continues automatically.
+  // Gradually increase speed, reaching 4.4 at block 50.
+  speed = 2.6 + (Math.min(score, 50) / 50) * 1.8;
+
+  updateCamera();
 }
 
 function endGame() {
@@ -135,7 +201,8 @@ function endGame() {
 
   overlay.classList.remove('hidden');
   titleEl.textContent = 'Game over';
-  textEl.textContent = `You stacked ${score} blocks. Enter a name to submit your score.`;
+  textEl.textContent =
+    `You stacked ${score} blocks. Enter a name to submit your score.`;
 
   startBtn.textContent = 'Play again';
   showNameEntry();
@@ -148,18 +215,22 @@ function showNameEntry() {
 
   box = document.createElement('div');
   box.className = 'namebox';
-  box.innerHTML = '<input maxlength="18" id="playerName" placeholder="Your name"><button id="submitScore">Submit</button>';
+
+  box.innerHTML =
+    '<input maxlength="18" id="playerName" placeholder="Your name"><button id="submitScore">Submit</button>';
 
   overlay.querySelector('.overlaybox').append(box);
   box.querySelector('button').onclick = submitScore;
 }
 
 async function submitScore() {
-  const name = (document.getElementById('playerName')?.value || 'Player')
-    .trim().slice(0, 18) || 'Player';
+  const name = (
+    document.getElementById('playerName')?.value || 'Player'
+  ).trim().slice(0, 18) || 'Player';
 
   if (!supabaseClient) {
-    textEl.textContent = 'Demo mode: configure Supabase to submit scores globally. Your local best is saved on this device.';
+    textEl.textContent =
+      'Demo mode: configure Supabase to submit scores globally. Your local best is saved on this device.';
     return;
   }
 
@@ -168,17 +239,18 @@ async function submitScore() {
   btn.textContent = 'Submitting…';
 
   try {
-    const { error } = await supabaseClient.rpc('submit_stack_score', {
-      p_name: name,
-      p_score: score
-    });
+    const { error } = await supabaseClient.rpc(
+      'submit_stack_score',
+      { p_name: name, p_score: score }
+    );
 
     if (error) throw error;
 
     textEl.textContent = 'Score submitted!';
     await loadLeaderboard();
   } catch (e) {
-    textEl.textContent = 'Score could not be submitted. Check your connection and try again.';
+    textEl.textContent =
+      'Score could not be submitted. Check your connection and try again.';
     console.error(e);
   } finally {
     btn.disabled = false;
@@ -190,7 +262,8 @@ async function loadLeaderboard() {
   const list = document.getElementById('ranking');
 
   if (!supabaseClient) {
-    list.innerHTML = '<li class="empty">Leaderboard unavailable in demo mode. Configure Supabase to enable global scores.</li>';
+    list.innerHTML =
+      '<li class="empty">Leaderboard unavailable in demo mode. Configure Supabase to enable global scores.</li>';
     return;
   }
 
@@ -206,10 +279,14 @@ async function loadLeaderboard() {
     if (error) throw error;
 
     list.innerHTML = data.length
-      ? data.map((p, i) => `<li><span>${i + 1}. ${escapeHTML(p.player_name)}</span><strong>${p.score}</strong></li>`).join('')
+      ? data.map((p, i) =>
+          `<li><span>${i + 1}. ${escapeHTML(p.player_name)}</span><strong>${p.score}</strong></li>`
+        ).join('')
       : '<li class="empty">No scores yet.</li>';
+
   } catch (e) {
-    list.innerHTML = '<li class="empty">Could not load rankings.</li>';
+    list.innerHTML =
+      '<li class="empty">Could not load rankings.</li>';
     console.error(e);
   }
 }
@@ -228,6 +305,7 @@ startBtn.onclick = start;
 
 arena.addEventListener('pointerdown', e => {
   if (e.target.closest('button') || !running) return;
+
   e.preventDefault();
   drop();
 });
@@ -238,7 +316,7 @@ window.addEventListener('keydown', e => {
 
     if (running) {
       drop();
-    } else if (overlay.classList.contains('hidden') === false) {
+    } else if (!overlay.classList.contains('hidden')) {
       start();
     }
   }
