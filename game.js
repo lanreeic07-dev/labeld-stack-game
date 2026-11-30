@@ -11,7 +11,26 @@ let stack=[], moving=null, score=0, running=false, speed=2.4, raf=null, blockH=2
 bestEl.textContent=localBest;
 function width(){return tower.clientWidth}
 function makeBlock(w,x,y){const e=document.createElement('div');e.className='block';e.style.width=w+'px';e.style.left=x+'px';e.style.bottom=y+'px';tower.append(e);return {el:e,w,x,y}}
-function reset(){cancelAnimationFrame(raf);tower.innerHTML='';stack=[];score=0;speed=2.4;running=false;moving=null;scoreEl.textContent='0';scoreFoot.textContent='0';
+function reset(){
+ cancelAnimationFrame(raf);
+ tower.innerHTML='';
+ stack=[];
+ score=0;
+ speed=2.0;
+ running=false;
+ moving=null;
+ scoreEl.textContent='0';
+ scoreFoot.textContent='0';
+
+ const baseW=Math.min(180,width()*0.62);
+ const baseX=(width()-baseW)/2;
+
+ // Invisible foundation used to calculate the first block.
+ stack.push({w:baseW,x:baseX,y:0,el:null});
+
+ // First moving block.
+ moving=makeBlock(baseW,-baseW,blockH);
+}
  const baseW=Math.min(180,width()*0.62), baseX=(width()-baseW)/2;
  stack.push(makeBlock(baseW,baseX,0));stack.push(makeBlock(baseW,0,blockH));
  moving=stack.pop();moving.y=blockH; moving.x=-moving.w/2; moving.el.style.bottom=moving.y+'px';moving.el.style.left=moving.x+'px';moving.el.style.opacity='0.85';
