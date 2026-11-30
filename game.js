@@ -2,17 +2,30 @@
 const SUPABASE_URL = "https://avisojlrrkbedskrdggs.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_eVy3vj9Xty_e0ODUZMzfBQ_O7s2FYzU";
 
-const supabaseClient = null;
+let supabaseClient = null;
 
-const arena = document.getElementById('arena');
-const tower = document.getElementById('tower');
-const scoreEl = document.getElementById('score');
-const scoreFoot = document.getElementById('scoreFoot');
-const bestEl = document.getElementById('best');
-const overlay = document.getElementById('overlay');
-const startBtn = document.getElementById('start');
-const titleEl = document.getElementById('overlayTitle');
-const textEl = document.getElementById('overlayText');
+try {
+  if (window.supabase) {
+    supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY
+    );
+  }
+} catch (error) {
+  console.error("Supabase initialization failed:", error);
+}
+
+const arena = document.getElementById("arena");
+const tower = document.getElementById("tower");
+const scoreEl = document.getElementById("score");
+const scoreFoot = document.getElementById("scoreFoot");
+const bestEl = document.getElementById("best");
+const overlay = document.getElementById("overlay");
+const startBtn = document.getElementById("start");
+const titleEl = document.getElementById("overlayTitle");
+const textEl = document.getElementById("overlayText");
+
+const BLOCK_HEIGHT = 22;
 
 let towerContent;
 let stack = [];
@@ -21,43 +34,63 @@ let score = 0;
 let running = false;
 let speed = 2.6;
 let direction = 1;
-let raf = null;
-const blockH = 22;
-let localBest = Number(localStorage.getItem('stackBest') || 0);
+let animationFrame = null;
+let lastFrame = 0;
+let localBest = 0;
 
-bestEl.textContent = localBest;
+try {
+  localBest = Number(localStorage.getItem("stackBest") || 0);
+} catch (error) {
+  console.warn("Local storage unavailable.");
+}
 
-function width() {
+function arenaWidth() {
   return tower.clientWidth;
 }
 
-function makeBlock(w, x, y, extraClass = '') {
-  const el = document.createElement('div');
-  el.className = 'block' + (extraClass ? ' ' + extraClass : '');
-  el.style.width = w + 'px';
-  el.style.left = x + 'px';
-  el.style.bottom = y + 'px';
+function makeBlock(w, x, y, extraClass = "") {
+  const el = document.createElement("div");
+
+  el.className = "block " + extraClass;
+  el.style.width = `${w}px`;
+  el.style.left = `${x}px`;
+  el.style.bottom = `${y}px`;
+
   towerContent.appendChild(el);
 
   return { el, w, x, y };
 }
 
+function updateWorldHeight(y) {
+  const requiredHeight = Math.max(
+    tower.clientHeight,
+    y + tower.clientHeight
+  );
+
+  towerContent.style.height = `${requiredHeight}px`;
+}
+
 function updateCamera() {
   if (!moving || !towerContent) return;
 
-  const viewportHeight = tower.clientHeight;
-  const targetHeight = viewportHeight * 0.55;
-  const cameraOffset = Math.max(0, moving.y - targetHeight);
+  const target = tower.clientHeight * 0.55;
+  const offset = Math.max(0, moving.y - target);
 
-  towerContent.style.transform = `translateY(${-cameraOffset}px)`;
+  towerContent.style.transform = `translateY(${offset}px)`;
 }
 
 function reset() {
-  cancelAnimationFrame(raf);
+  if (animationFrame !== null) {
+    cancelAnimationFrame(animationFrame);
+  }
 
-  tower.innerHTML = '';
-  towerContent = document.createElement('div');
-  towerContent.className = 'tower-content';
+  animationFrame = null;
+  lastFrame = 0;
+
+  tower.innerHTML = "";
+
+  towerContent = document.createElement("div");
+  towerContent.className = "tower-content";
   tower.appendChild(towerContent);
 
   stack = [];
@@ -67,56 +100,76 @@ function reset() {
   running = false;
   moving = null;
 
-  scoreEl.textContent = '0';
-  scoreFoot.textContent = '0';
+  scoreEl.textContent = "0";
+  scoreFoot.textContent = "0";
+  bestEl.textContent = localBest;
 
-  const baseW = Math.min(180, width() * 0.62);
-  const baseX = (width() - baseW) / 2;
+  const baseWidth = Math.min(180, arenaWidth() * 0.62);
+  const baseX = (arenaWidth() - baseWidth) / 2;
 
-  // Visible base block sitting on the floor.
-  const base = makeBlock(baseW, baseX, 0);
+  const base = makeBlock(baseWidth, baseX, 0);
   stack.push(base);
 
-  // First moving block sits directly above the base.
-  moving = makeBlock(baseW, -baseW, blockH);
+  moving = makeBlock(baseWidth, -baseWidth, BLOCK_HEIGHT);
 
+  updateWorldHeight(BLOCK_HEIGHT);
   updateCamera();
 }
 
 function start() {
-  reset();
-  running = true;
-  overlay.classList.add('hidden');
-  tick();
+  try {
+    reset();
+
+    overlay.classList.add("hidden");
+    running = true;
+
+    animationFrame = requestAnimationFrame(tick);
+  } catch (error) {
+    console.error("Game startup failed:", error);
+
+    overlay.classList.remove("hidden");
+    titleEl.textContent = "Game error";
+    textEl.textContent = "The game could not start. Please reload the page.";
+  }
 }
 
-function tick() {
+function tick(timestamp) {
   if (!running || !moving) return;
 
-  moving.x += speed * direction;
+  if (!lastFrame) lastFrame = timestamp;
 
-  // Reverse at the right edge.
-  if (moving.x + moving.w >= width()) {
-    moving.x = width() - moving.w;
+  const delta = Math.min(timestamp - lastFrame, 40);
+  lastFrame = timestamp;
+
+  moving.x += speed * (delta / 16.67) * direction;
+
+  if (moving.x + moving.w >= arenaWidth()) {
+    moving.x = arenaWidth() - moving.w;
     direction = -1;
   }
 
-  // Reverse at the left edge after entering the screen.
   if (moving.x <= 0 && direction === -1) {
     moving.x = 0;
     direction = 1;
   }
 
-  moving.el.style.left = moving.x + 'px';
+  moving.el.style.left = `${moving.x}px`;
 
-  raf = requestAnimationFrame(tick);
+  animationFrame = requestAnimationFrame(tick);
 }
 
 function animateOffcut(x, w, y, side) {
   if (w <= 0) return;
 
-  const piece = makeBlock(w, x, y, 'offcut');
-  piece.el.classList.add(side === 'left' ? 'offcut-left' : 'offcut-right');
+  const piece = makeBlock(w, x, y, "offcut");
+
+  piece.el.classList.add(
+    side === "left" ? "offcut-left" : "offcut-right"
+  );
+
+  piece.el.addEventListener("animationend", () => {
+    piece.el.remove();
+  });
 }
 
 function drop() {
@@ -139,55 +192,58 @@ function drop() {
 
   const oldX = moving.x;
   const oldWidth = moving.w;
-  const newY = moving.y;
+  const currentY = moving.y;
 
-  // Animate the part extending beyond the left edge.
   if (oldX < previous.x) {
     animateOffcut(
       oldX,
       previous.x - oldX,
-      newY,
-      'left'
+      currentY,
+      "left"
     );
   }
 
-  // Animate the part extending beyond the right edge.
   if (oldX + oldWidth > previous.x + previous.w) {
     animateOffcut(
       previous.x + previous.w,
       oldX + oldWidth - (previous.x + previous.w),
-      newY,
-      'right'
+      currentY,
+      "right"
     );
   }
 
-  // Keep only the overlapping section.
   moving.x = left;
   moving.w = overlap;
 
-  moving.el.style.left = left + 'px';
-  moving.el.style.width = overlap + 'px';
+  moving.el.style.left = `${left}px`;
+  moving.el.style.width = `${overlap}px`;
 
   stack.push(moving);
 
   score++;
+
   scoreEl.textContent = score;
   scoreFoot.textContent = score;
 
   if (score > localBest) {
     localBest = score;
-    localStorage.setItem('stackBest', score);
     bestEl.textContent = localBest;
+
+    try {
+      localStorage.setItem("stackBest", String(score));
+    } catch (error) {
+      console.warn("Could not save local best.");
+    }
   }
 
-  // Create the next block one level above the block just placed.
-  const newY = (score + 1) * blockH;
+  const nextY = (score + 1) * BLOCK_HEIGHT;
 
-  moving = makeBlock(overlap, -overlap, newY);
+  moving = makeBlock(overlap, -overlap, nextY);
+
+  updateWorldHeight(nextY);
 
   direction = 1;
 
-  // Gradually increase speed, reaching 4.4 at block 50.
   speed = 2.6 + (Math.min(score, 50) / 50) * 1.8;
 
   updateCamera();
@@ -195,144 +251,200 @@ function drop() {
 
 function endGame() {
   running = false;
-  cancelAnimationFrame(raf);
 
-  overlay.classList.remove('hidden');
-  titleEl.textContent = 'Game over';
+  if (animationFrame !== null) {
+    cancelAnimationFrame(animationFrame);
+  }
+
+  animationFrame = null;
+
+  overlay.classList.remove("hidden");
+
+  titleEl.textContent = "Game over";
   textEl.textContent =
     `You stacked ${score} blocks. Enter a name to submit your score.`;
 
-  startBtn.textContent = 'Play again';
+  startBtn.textContent = "Play again";
+
   showNameEntry();
 }
 
 function showNameEntry() {
-  let box = document.querySelector('.namebox');
+  document.querySelector(".namebox")?.remove();
 
-  if (box) box.remove();
+  const box = document.createElement("div");
+  box.className = "namebox";
 
-  box = document.createElement('div');
-  box.className = 'namebox';
+  const input = document.createElement("input");
+  input.id = "playerName";
+  input.maxLength = 18;
+  input.placeholder = "Your name";
 
-  box.innerHTML =
-    '<input maxlength="18" id="playerName" placeholder="Your name"><button id="submitScore">Submit</button>';
+  const button = document.createElement("button");
+  button.id = "submitScore";
+  button.textContent = "Submit";
+  button.addEventListener("click", submitScore);
 
-  overlay.querySelector('.overlaybox').append(box);
-  box.querySelector('button').onclick = submitScore;
+  box.append(input, button);
+
+  overlay.querySelector(".overlaybox").appendChild(box);
 }
 
 async function submitScore() {
-  const name = (
-    document.getElementById('playerName')?.value || 'Player'
-  ).trim().slice(0, 18) || 'Player';
+  const input = document.getElementById("playerName");
+
+  const name = (input?.value || "Player")
+    .trim()
+    .slice(0, 18) || "Player";
 
   if (!supabaseClient) {
     textEl.textContent =
-      'Demo mode: configure Supabase to submit scores globally. Your local best is saved on this device.';
+      "Leaderboard connection unavailable. Your local best is saved on this device.";
     return;
   }
 
-  const btn = document.getElementById('submitScore');
-  btn.disabled = true;
-  btn.textContent = 'Submitting…';
+  const button = document.getElementById("submitScore");
+
+  button.disabled = true;
+  button.textContent = "Submitting...";
 
   try {
     const { error } = await supabaseClient.rpc(
-      'submit_stack_score',
-      { p_name: name, p_score: score }
+      "submit_stack_score",
+      {
+        p_name: name,
+        p_score: score
+      }
     );
 
     if (error) throw error;
 
-    textEl.textContent = 'Score submitted!';
+    textEl.textContent = "Score submitted!";
     await loadLeaderboard();
-  } catch (e) {
+
+  } catch (error) {
+    console.error("Score submission failed:", error);
+
     textEl.textContent =
-      'Score could not be submitted. Check your connection and try again.';
-    console.error(e);
+      "Score could not be submitted. Please try again.";
+
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Submit';
+    button.disabled = false;
+    button.textContent = "Submit";
   }
 }
 
 async function loadLeaderboard() {
-  const list = document.getElementById('ranking');
+  const list = document.getElementById("ranking");
 
   if (!supabaseClient) {
     list.innerHTML =
-      '<li class="empty">Leaderboard unavailable in demo mode. Configure Supabase to enable global scores.</li>';
+      '<li class="empty">Leaderboard unavailable.</li>';
     return;
   }
 
-  list.innerHTML = '<li class="empty">Loading…</li>';
+  list.innerHTML = '<li class="empty">Loading...</li>';
 
   try {
     const { data, error } = await supabaseClient
-      .from('stack_scores')
-      .select('player_name,score')
-      .order('score', { ascending: false })
+      .from("stack_scores")
+      .select("player_name,score")
+      .order("score", { ascending: false })
       .limit(10);
 
     if (error) throw error;
 
-    list.innerHTML = data.length
-      ? data.map((p, i) =>
-          `<li><span>${i + 1}. ${escapeHTML(p.player_name)}</span><strong>${p.score}</strong></li>`
-        ).join('')
-      : '<li class="empty">No scores yet.</li>';
+    list.innerHTML = "";
 
-  } catch (e) {
+    if (!data || data.length === 0) {
+      list.innerHTML = '<li class="empty">No scores yet.</li>';
+      return;
+    }
+
+    data.forEach((player, index) => {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      const points = document.createElement("strong");
+
+      name.textContent = `${index + 1}. ${player.player_name}`;
+      points.textContent = player.score;
+
+      item.append(name, points);
+      list.appendChild(item);
+    });
+
+  } catch (error) {
+    console.error("Leaderboard failed:", error);
+
     list.innerHTML =
       '<li class="empty">Could not load rankings.</li>';
-    console.error(e);
   }
 }
 
-function escapeHTML(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
+function closeGame() {
+  running = false;
+
+  if (animationFrame !== null) {
+    cancelAnimationFrame(animationFrame);
+  }
+
+  animationFrame = null;
+
+  overlay.classList.remove("hidden");
+
+  titleEl.textContent = "Stack the blocks";
+  textEl.textContent = "Tap or press Space to drop a block.";
+
+  startBtn.textContent = "Start game";
+
+  document.querySelector(".namebox")?.remove();
+
+  reset();
 }
 
-startBtn.onclick = start;
+function initializeGame() {
+  if (
+    !arena || !tower || !scoreEl || !scoreFoot ||
+    !bestEl || !overlay || !startBtn || !titleEl || !textEl
+  ) {
+    console.error("Game initialization failed: missing HTML elements.");
+    return;
+  }
 
-arena.addEventListener('pointerdown', e => {
-  if (e.target.closest('button') || !running) return;
+  startBtn.addEventListener("click", start);
 
-  e.preventDefault();
-  drop();
-});
+  arena.addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) return;
+    if (!running) return;
 
-window.addEventListener('keydown', e => {
-  if (e.code === 'Space') {
-    e.preventDefault();
+    event.preventDefault();
+    drop();
+  });
+
+  window.addEventListener("keydown", event => {
+    if (event.code !== "Space") return;
+
+    if (event.target.matches("input")) return;
+
+    event.preventDefault();
 
     if (running) {
       drop();
-    } else if (!overlay.classList.contains('hidden')) {
+    } else if (!overlay.classList.contains("hidden")) {
       start();
     }
-  }
-});
+  });
 
-document.getElementById('refresh').onclick = loadLeaderboard;
+  document.getElementById("refresh")
+    .addEventListener("click", loadLeaderboard);
 
-document.getElementById('close').onclick = () => {
-  running = false;
-  cancelAnimationFrame(raf);
+  document.getElementById("close")
+    .addEventListener("click", closeGame);
 
-  overlay.classList.remove('hidden');
-  titleEl.textContent = 'Stack the blocks';
-  textEl.textContent = 'Tap or press Space to drop a block.';
-  startBtn.textContent = 'Start game';
+  reset();
+  loadLeaderboard();
 
-  document.querySelector('.namebox')?.remove();
-};
+  console.log("Stack game initialized successfully.");
+}
 
-reset();
-loadLeaderboard();
+initializeGame();
