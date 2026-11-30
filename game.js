@@ -12,7 +12,7 @@ try {
     );
   }
 } catch (error) {
-  console.error("Supabase initialization failed:", error);
+  console.error("Supabase error:", error);
 }
 
 const arena = document.getElementById("arena");
@@ -26,16 +26,24 @@ const titleEl = document.getElementById("overlayTitle");
 const textEl = document.getElementById("overlayText");
 
 const BLOCK_HEIGHT = 22;
+const SNAP_TOLERANCE = 8;
 
 let towerContent;
 let stack = [];
 let moving = null;
+
 let score = 0;
+let blocksStacked = 0;
+let syncCombo = 0;
+
 let running = false;
 let speed = 2.6;
 let direction = 1;
+let nextEntrySide = "left";
+
 let animationFrame = null;
 let lastFrame = 0;
+
 let localBest = 0;
 
 try {
@@ -43,6 +51,31 @@ try {
 } catch (error) {
   console.warn("Local storage unavailable.");
 }
+
+bestEl.textContent = localBest;
+
+// Add the glow effect without editing style.css.
+const effectStyles = document.createElement("style");
+
+effectStyles.textContent = `
+.block.sync-glow {
+  animation: stackGlow .55s ease-out;
+  z-index: 5;
+}
+
+@keyframes stackGlow {
+  0% {
+    background: #ffffff;
+    box-shadow: 0 0 24px 9px rgba(255,255,255,.95);
+  }
+  100% {
+    background: #111111;
+    box-shadow: 0 0 0 0 rgba(255,255,255,0);
+  }
+}
+`;
+
+document.head.appendChild(effectStyles);
 
 function arenaWidth() {
   return tower.clientWidth;
@@ -62,12 +95,8 @@ function makeBlock(w, x, y, extraClass = "") {
 }
 
 function updateWorldHeight(y) {
-  const requiredHeight = Math.max(
-    tower.clientHeight,
-    y + tower.clientHeight
-  );
-
-  towerContent.style.height = `${requiredHeight}px`;
+  towerContent.style.height =
+    `${Math.max(tower.clientHeight, y + tower.clientHeight)}px`;
 }
 
 function updateCamera() {
@@ -77,6 +106,16 @@ function updateCamera() {
   const offset = Math.max(0, moving.y - target);
 
   towerContent.style.transform = `translateY(${offset}px)`;
+}
+
+function createMovingBlock(w, y) {
+  if (nextEntrySide === "left") {
+    direction = 1;
+    moving = makeBlock(w, -w, y);
+  } else {
+    direction = -1;
+    moving = makeBlock(w, arenaWidth(), y);
+  }
 }
 
 function reset() {
@@ -94,15 +133,23 @@ function reset() {
   tower.appendChild(towerContent);
 
   stack = [];
+  moving = null;
+
   score = 0;
+  blocksStacked = 0;
+  syncCombo = 0;
+
   speed = 2.6;
   direction = 1;
+  nextEntrySide = "left";
+
   running = false;
-  moving = null;
 
   scoreEl.textContent = "0";
   scoreFoot.textContent = "0";
   bestEl.textContent = localBest;
+
+  document.querySelector(".namebox")?.remove();
 
   const baseWidth = Math.min(180, arenaWidth() * 0.62);
   const baseX = (arenaWidth() - baseWidth) / 2;
@@ -110,27 +157,19 @@ function reset() {
   const base = makeBlock(baseWidth, baseX, 0);
   stack.push(base);
 
-  moving = makeBlock(baseWidth, -baseWidth, BLOCK_HEIGHT);
+  createMovingBlock(baseWidth, BLOCK_HEIGHT);
 
   updateWorldHeight(BLOCK_HEIGHT);
   updateCamera();
 }
 
 function start() {
-  try {
-    reset();
+  reset();
 
-    overlay.classList.add("hidden");
-    running = true;
+  overlay.classList.add("hidden");
+  running = true;
 
-    animationFrame = requestAnimationFrame(tick);
-  } catch (error) {
-    console.error("Game startup failed:", error);
-
-    overlay.classList.remove("hidden");
-    titleEl.textContent = "Game error";
-    textEl.textContent = "The game could not start. Please reload the page.";
-  }
+  animationFrame = requestAnimationFrame(tick);
 }
 
 function tick(timestamp) {
@@ -172,10 +211,31 @@ function animateOffcut(x, w, y, side) {
   });
 }
 
+function flashBlock(block) {
+  block.el.classList.remove("sync-glow");
+
+  // Restart the glow animation.
+  void block.el.offsetWidth;
+
+  block.el.classList.add("sync-glow");
+}
+
 function drop() {
   if (!running || !moving) return;
 
   const previous = stack[stack.length - 1];
+
+  const oldX = moving.x;
+  const oldWidth = moving.w;
+  const currentY = moving.y;
+
+  // Small alignment assistance.
+  const difference = Math.abs(oldX - previous.x);
+  const isSync = difference <= SNAP_TOLERANCE;
+
+  if (isSync) {
+    moving.x = previous.x;
+  }
 
   const left = Math.max(moving.x, previous.x);
   const right = Math.min(
@@ -190,26 +250,24 @@ function drop() {
     return;
   }
 
-  const oldX = moving.x;
-  const oldWidth = moving.w;
-  const currentY = moving.y;
+  if (!isSync) {
+    if (moving.x < previous.x) {
+      animateOffcut(
+        moving.x,
+        previous.x - moving.x,
+        currentY,
+        "left"
+      );
+    }
 
-  if (oldX < previous.x) {
-    animateOffcut(
-      oldX,
-      previous.x - oldX,
-      currentY,
-      "left"
-    );
-  }
-
-  if (oldX + oldWidth > previous.x + previous.w) {
-    animateOffcut(
-      previous.x + previous.w,
-      oldX + oldWidth - (previous.x + previous.w),
-      currentY,
-      "right"
-    );
+    if (moving.x + moving.w > previous.x + previous.w) {
+      animateOffcut(
+        previous.x + previous.w,
+        moving.x + moving.w - (previous.x + previous.w),
+        currentY,
+        "right"
+      );
+    }
   }
 
   moving.x = left;
@@ -219,8 +277,22 @@ function drop() {
   moving.el.style.width = `${overlap}px`;
 
   stack.push(moving);
+  flashBlock(moving);
 
-  score++;
+  blocksStacked++;
+
+  // Consecutive sync stacks double the bonus.
+  let earnedPoints;
+
+  if (isSync) {
+    syncCombo++;
+    earnedPoints = Math.pow(2, syncCombo);
+  } else {
+    syncCombo = 0;
+    earnedPoints = 1;
+  }
+
+  score += earnedPoints;
 
   scoreEl.textContent = score;
   scoreFoot.textContent = score;
@@ -232,20 +304,21 @@ function drop() {
     try {
       localStorage.setItem("stackBest", String(score));
     } catch (error) {
-      console.warn("Could not save local best.");
+      console.warn("Could not save best score.");
     }
   }
 
-  const nextY = (score + 1) * BLOCK_HEIGHT;
+  const nextY = (blocksStacked + 1) * BLOCK_HEIGHT;
 
-  moving = makeBlock(overlap, -overlap, nextY);
+  // Alternate the next block's entry side.
+  nextEntrySide =
+    nextEntrySide === "left" ? "right" : "left";
+
+  createMovingBlock(overlap, nextY);
+
+  speed = 2.6 + (Math.min(blocksStacked, 50) / 50) * 1.8;
 
   updateWorldHeight(nextY);
-
-  direction = 1;
-
-  speed = 2.6 + (Math.min(score, 50) / 50) * 1.8;
-
   updateCamera();
 }
 
@@ -261,8 +334,9 @@ function endGame() {
   overlay.classList.remove("hidden");
 
   titleEl.textContent = "Game over";
+
   textEl.textContent =
-    `You stacked ${score} blocks. Enter a name to submit your score.`;
+    `You stacked ${blocksStacked} blocks and scored ${score} points. Enter a name to submit your score.`;
 
   startBtn.textContent = "Play again";
 
@@ -291,15 +365,13 @@ function showNameEntry() {
 }
 
 async function submitScore() {
-  const input = document.getElementById("playerName");
-
-  const name = (input?.value || "Player")
-    .trim()
-    .slice(0, 18) || "Player";
+  const name = (
+    document.getElementById("playerName")?.value || "Player"
+  ).trim().slice(0, 18) || "Player";
 
   if (!supabaseClient) {
     textEl.textContent =
-      "Leaderboard connection unavailable. Your local best is saved on this device.";
+      "Leaderboard connection unavailable. Your local best is saved.";
     return;
   }
 
@@ -323,7 +395,7 @@ async function submitScore() {
     await loadLeaderboard();
 
   } catch (error) {
-    console.error("Score submission failed:", error);
+    console.error(error);
 
     textEl.textContent =
       "Score could not be submitted. Please try again.";
@@ -374,7 +446,7 @@ async function loadLeaderboard() {
     });
 
   } catch (error) {
-    console.error("Leaderboard failed:", error);
+    console.error(error);
 
     list.innerHTML =
       '<li class="empty">Could not load rankings.</li>';
@@ -390,16 +462,13 @@ function closeGame() {
 
   animationFrame = null;
 
+  reset();
+
   overlay.classList.remove("hidden");
 
   titleEl.textContent = "Stack the blocks";
   textEl.textContent = "Tap or press Space to drop a block.";
-
   startBtn.textContent = "Start game";
-
-  document.querySelector(".namebox")?.remove();
-
-  reset();
 }
 
 function initializeGame() {
@@ -407,7 +476,7 @@ function initializeGame() {
     !arena || !tower || !scoreEl || !scoreFoot ||
     !bestEl || !overlay || !startBtn || !titleEl || !textEl
   ) {
-    console.error("Game initialization failed: missing HTML elements.");
+    console.error("Missing game HTML elements.");
     return;
   }
 
@@ -423,7 +492,6 @@ function initializeGame() {
 
   window.addEventListener("keydown", event => {
     if (event.code !== "Space") return;
-
     if (event.target.matches("input")) return;
 
     event.preventDefault();
@@ -444,7 +512,7 @@ function initializeGame() {
   reset();
   loadLeaderboard();
 
-  console.log("Stack game initialized successfully.");
+  console.log("Stack game initialized.");
 }
 
 initializeGame();
