@@ -487,6 +487,7 @@ function drop() {
   updateCamera();
 }
 
+// END GAME - RANDOM MESSAGE IN TITLE POSITION
 function endGame() {
   running = false;
 
@@ -498,21 +499,14 @@ function endGame() {
 
   overlay.classList.remove("hidden");
 
- 
-
-  document.querySelector(".ragebait-message")?.remove();
-
   const randomMessage =
     ragebaitMessages[
       Math.floor(Math.random() * ragebaitMessages.length)
     ];
 
-  const messageEl = document.createElement("div");
+  titleEl.textContent = randomMessage.toUpperCase();
 
-  messageEl.className = "ragebait-message";
-  messageEl.textContent = randomMessage;
-
-  textEl.parentNode.insertBefore(messageEl, textEl);
+  document.querySelector(".ragebait-message")?.remove();
 
   textEl.textContent =
     `You stacked ${blocksStacked} blocks and scored ${score} points.`;
@@ -542,6 +536,7 @@ function showNameEntry() {
   const button = document.createElement("button");
   button.id = "submitScore";
   button.textContent = "Submit";
+
   button.addEventListener("click", () => {
     submitScore(input.value, false);
   });
@@ -579,7 +574,6 @@ async function submitScore(inputName, automatic = false) {
 
     if (error) throw error;
 
-    // SAVE NAME FOR FUTURE ROUNDS
     savedPlayerName = name;
 
     try {
