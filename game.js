@@ -71,6 +71,13 @@ try {
 
 bestEl.textContent = localBest;
 
+// LOAD PIXEL FONT
+const pixelFont = document.createElement("link");
+pixelFont.rel = "stylesheet";
+pixelFont.href =
+  "https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap";
+document.head.appendChild(pixelFont);
+
 // STYLES
 const effectStyles = document.createElement("style");
 
@@ -112,8 +119,6 @@ effectStyles.textContent = `
     text-align: center;
   }
 
-  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-
   #introLoadingScreen {
     position: fixed;
     inset: 0;
@@ -128,19 +133,22 @@ effectStyles.textContent = `
     font-family: Arial, sans-serif;
   }
 
-  #introLoadingScreen .loading-message {
-    font-size: 11px;
-    font-weight: 400;
-    color: white;
-    text-align: center;
-    padding: 0 15px;
-  }
-
+  #introLoadingScreen .studio-title,
   #introLoadingScreen .loading-title {
     font-family: 'Press Start 2P', monospace;
     font-size: clamp(18px, 5vw, 25px);
     color: white;
     letter-spacing: 2px;
+    text-align: center;
+    padding: 0 12px;
+  }
+
+  #introLoadingScreen .loading-message {
+    font-size: 14px;
+    font-weight: 800;
+    color: white;
+    text-align: center;
+    padding: 0 15px;
   }
 
   #introLoadingScreen .loading-track {
@@ -173,6 +181,8 @@ function showIntroLoading() {
   screen.id = "introLoadingScreen";
 
   screen.innerHTML = `
+    <div class="studio-title">Sxngularity Studios</div>
+
     <div class="loading-message">
       add mr.sxngularity on snap for updates
     </div>
@@ -474,7 +484,6 @@ function endGame() {
 
   titleEl.textContent = "Game over";
 
-  // PICK A RANDOM RAGEBAIT MESSAGE
   document.querySelector(".ragebait-message")?.remove();
 
   const randomMessage =
@@ -634,7 +643,6 @@ function initializeGame() {
     return;
   }
 
-  // SHOW INTRO ON GAME OPEN
   showIntroLoading();
 
   startBtn.addEventListener("click", start);
