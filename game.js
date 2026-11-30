@@ -46,6 +46,23 @@ let animationFrame = null;
 let lastFrame = 0;
 let localBest = 0;
 
+// RANDOM GAME OVER MESSAGES
+const ragebaitMessages = [
+  "Are you playing with your elbows?",
+  "Even a tutorial would be disappointed",
+  "Someone get you a participation trophy",
+  "Your high score is probably a typo",
+  "You just lost to coloured rectangles btw",
+  "The leaderboard is safer without you",
+  "A new record! Not a good one, but a record",
+  "10/10 confidence. 0/10 execution",
+  "Well played! Just kidding",
+  "WHAT WAS THAT?",
+  "Npc performance",
+  "Almost impressive. Almost"
+];
+
+// LOCAL BEST
 try {
   localBest = Number(localStorage.getItem("stackBest") || 0);
 } catch (error) {
@@ -54,7 +71,7 @@ try {
 
 bestEl.textContent = localBest;
 
-// Block glow and floating score animations.
+// STYLES
 const effectStyles = document.createElement("style");
 
 effectStyles.textContent = `
@@ -87,9 +104,95 @@ effectStyles.textContent = `
       transform: translate(-50%, -45px) scale(1.15);
     }
   }
+
+  .ragebait-message {
+    font-size: clamp(16px, 4vw, 23px);
+    font-weight: 800;
+    margin: 12px 0;
+    text-align: center;
+  }
+
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  #introLoadingScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    color: white;
+    font-family: Arial, sans-serif;
+  }
+
+  #introLoadingScreen .loading-message {
+    font-size: 11px;
+    font-weight: 400;
+    color: white;
+    text-align: center;
+    padding: 0 15px;
+  }
+
+  #introLoadingScreen .loading-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(18px, 5vw, 25px);
+    color: white;
+    letter-spacing: 2px;
+  }
+
+  #introLoadingScreen .loading-track {
+    width: min(260px, 70vw);
+    height: 12px;
+    border: 1px solid white;
+    padding: 2px;
+    box-sizing: border-box;
+  }
+
+  #introLoadingScreen .loading-fill {
+    height: 100%;
+    width: 0%;
+    background: white;
+    animation: introProgress 5s linear forwards;
+  }
+
+  @keyframes introProgress {
+    from { width: 0%; }
+    to { width: 100%; }
+  }
 `;
 
 document.head.appendChild(effectStyles);
+
+// FIVE SECOND INTRO LOADING SCREEN
+function showIntroLoading() {
+  const screen = document.createElement("div");
+
+  screen.id = "introLoadingScreen";
+
+  screen.innerHTML = `
+    <div class="loading-message">
+      add mr.sxngularity on snap for updates
+    </div>
+
+    <div class="loading-title">LOADING</div>
+
+    <div class="loading-track">
+      <div class="loading-fill"></div>
+    </div>
+  `;
+
+  document.body.appendChild(screen);
+
+  setTimeout(() => {
+    screen.style.transition = "opacity .2s ease";
+    screen.style.opacity = "0";
+
+    setTimeout(() => screen.remove(), 200);
+  }, 5000);
+}
 
 function arenaWidth() {
   return tower.clientWidth;
@@ -163,6 +266,7 @@ function reset() {
   bestEl.textContent = localBest;
 
   document.querySelector(".namebox")?.remove();
+  document.querySelector(".ragebait-message")?.remove();
 
   const baseWidth = Math.min(180, arenaWidth() * 0.62);
   const baseX = (arenaWidth() - baseWidth) / 2;
@@ -264,11 +368,9 @@ function drop() {
 
   const currentY = moving.y;
 
-  // Check for near-perfect alignment.
   const isSync =
     Math.abs(moving.x - previous.x) <= SNAP_TOLERANCE;
 
-  // Slightly assist near-perfect alignment.
   if (isSync) {
     moving.x = previous.x;
   }
@@ -287,7 +389,6 @@ function drop() {
     return;
   }
 
-  // Animate pieces that are cut off.
   if (!isSync) {
     if (moving.x < previous.x) {
       animateOffcut(
@@ -319,7 +420,6 @@ function drop() {
 
   blocksStacked++;
 
-  // Consecutive sync bonuses, capped at 10 points.
   let earnedPoints;
 
   if (isSync) {
@@ -350,13 +450,11 @@ function drop() {
 
   const nextY = (blocksStacked + 1) * BLOCK_HEIGHT;
 
-  // Alternate the next block's entry side.
   nextEntrySide =
     nextEntrySide === "left" ? "right" : "left";
 
   createMovingBlock(overlap, nextY);
 
-  // Gradually increase speed.
   speed = 2.6 + (Math.min(blocksStacked, 50) / 50) * 1.8;
 
   updateWorldHeight(nextY);
@@ -375,6 +473,21 @@ function endGame() {
   overlay.classList.remove("hidden");
 
   titleEl.textContent = "Game over";
+
+  // PICK A RANDOM RAGEBAIT MESSAGE
+  document.querySelector(".ragebait-message")?.remove();
+
+  const randomMessage =
+    ragebaitMessages[
+      Math.floor(Math.random() * ragebaitMessages.length)
+    ];
+
+  const messageEl = document.createElement("div");
+
+  messageEl.className = "ragebait-message";
+  messageEl.textContent = randomMessage;
+
+  textEl.parentNode.insertBefore(messageEl, textEl);
 
   textEl.textContent =
     `You stacked ${blocksStacked} blocks and scored ${score} points. Enter a name to submit your score.`;
@@ -520,6 +633,9 @@ function initializeGame() {
     console.error("Missing game HTML elements.");
     return;
   }
+
+  // SHOW INTRO ON GAME OPEN
+  showIntroLoading();
 
   startBtn.addEventListener("click", start);
 
