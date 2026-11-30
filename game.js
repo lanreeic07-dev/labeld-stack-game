@@ -1,5 +1,5 @@
 // Configure Supabase below. Leave blank for a local-only playable demo.
-const SUPABASE_URL = "https://avisojlrrkbedskrdggs.supabase.co/rest/v1/"; // e.g. https://YOUR_PROJECT.supabase.co
+const SUPABASE_URL = "https://avisojlrrkbedskrdggs.supabase.co"; // e.g. https://YOUR_PROJECT.supabase.co
 const SUPABASE_ANON_KEY = "sb_publishable_eVy3vj9Xty_e0ODUZMzfBQ_O7s2FYzU"; // public anon key (never put service-role key here)
 const supabaseClient = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
   ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
