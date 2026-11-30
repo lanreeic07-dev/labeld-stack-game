@@ -2,9 +2,7 @@
 const SUPABASE_URL = "https://avisojlrrkbedskrdggs.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_eVy3vj9Xty_e0ODUZMzfBQ_O7s2FYzU";
 
-const supabaseClient = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
+const supabaseClient = null;
 
 const arena = document.getElementById('arena');
 const tower = document.getElementById('tower');
